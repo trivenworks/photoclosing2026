@@ -9,6 +9,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#eae0cf;color:#392d27;font:16px/1.5 system-ui,sans-serif}main{max-width:570px;margin:auto;min-height:100dvh;padding:25px clamp(14px,5vw,30px) 36px;background:url(paper.png),radial-gradient(ellipse at top,#fff7e8,transparent 70%),#f7ebd9;box-shadow:0 0 35px #55371820}header{text-align:center;margin-bottom:19px}header p{margin:0;color:#655546}header .range{margin-top:8px;color:#776757}h1{margin:8px auto 7px;max-width:330px;width:86%;line-height:1}h1 img{display:block;width:100%;height:auto}.year{font-family:Georgia,serif;font-weight:bold;letter-spacing:.3em}button,input{font:inherit}button{cursor:pointer;color:inherit}button:focus-visible,input:focus-visible{outline:3px solid #754057;outline-offset:2px}.range{font-size:.84rem;font-variant-numeric:tabular-nums}.toolbar{display:flex;justify-content:center;margin:17px 0 24px}.primary{padding:8px 18px;background:#e3c9b8;color:#4e3d32;border:1px solid #9a7e69;border-radius:9px;font-weight:bold}.tabs{display:flex;flex-direction:column;isolation:isolate}.folder{position:relative;display:block;text-align:left;min-height:53px;width:100%;background:linear-gradient(145deg,#fff7e14a,transparent 65%),url(paper.png),var(--paper);border:1px solid #74563860;border-radius:12px 12px 5px 5px;padding:17px 13px 5px;margin-top:13px;box-shadow:inset 0 1px 1px #fff8ecbf,0 -2px 6px #7353322b;order:0}.folder:not([aria-pressed=true]){margin-bottom:-17px}.folder span{position:absolute;top:-15px;left:var(--left);padding:3px 11px 0;background:linear-gradient(145deg,#fff7e14a,transparent 65%),url(paper.png),var(--paper);border:1px solid #74563860;border-bottom:0;border-radius:11px 11px 0 0;font-weight:750;white-space:nowrap}.folder[aria-pressed=true]{order:1;margin-top:25px;min-height:42px;border-radius:12px 12px 0 0;border-bottom:0}.folder .count{display:block;text-align:right;font-size:.77rem}.cover{background:linear-gradient(145deg,#fff7e14a,transparent 65%),url(paper.png),var(--paper);border:1px solid #74563860;border-top:0;padding:0 7px 7px;border-radius:0 0 12px 12px}.cover img{width:100%;height:clamp(135px,42vw,235px);object-fit:cover;display:block;border-radius:6px}.cover-art{height:155px;display:grid;place-items:center;font-size:70px;background:radial-gradient(ellipse,#fff6dd,transparent 70%);border:1px dashed #634e3840;border-radius:8px}.summary{margin-top:19px;display:flex;justify-content:space-between;align-items:center;gap:8px}.summary h2{margin:0;font-size:1.1rem}.plain{background:#fff7e4;border:1px solid #80664780;border-radius:8px;padding:5px 10px}.chart{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:2px;margin:9px 0 15px}.month{min-width:0;padding:4px 0;border:0;background:transparent;border-radius:4px;font-size:.73rem;display:grid;grid-template-rows:15px 40px 18px;justify-items:center;align-items:end}.month[aria-pressed=true]{background:#ded3e2;color:#34253c}.month:disabled{opacity:.4;cursor:default}.bar{display:block;width:60%;background:#9c7892;border-radius:3px 3px 0 0}.gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.print{background:#fff8e8;padding:6px;border:1px solid #78664644;box-shadow:2px 3px 4px #47321822;border-radius:2px;text-align:left;overflow:hidden}.print img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover}.print span{font-size:.75rem;padding-left:3px}.empty{grid-column:1/-1;border:1px dashed #80664780;border-radius:9px;padding:18px;text-align:center;font-size:.9rem}#status{font-size:.85rem;text-align:center;color:#63354b;margin:0 0 16px}#status:empty{display:none}dialog{width:min(92vw,460px);max-height:88dvh;background:#fff4df;color:inherit;border:1px solid #82694c;border-radius:14px;padding:18px}dialog::backdrop{background:#3d272a99}dialog img{width:100%;max-height:32dvh;object-fit:contain;background:#eee0ca}dialog h2{margin:0 0 9px;font-size:1.2rem}fieldset{border:1px solid #a78a6e;margin:9px 0 14px;border-radius:8px;padding:8px;display:flex;flex-wrap:wrap;gap:8px}fieldset label{white-space:nowrap}.actions{display:flex;flex-wrap:wrap;gap:7px}input[type=date]{max-width:100%;padding:4px}#date-note,#form-error,footer{font-size:.8rem}#form-error{color:#8b2237}footer{text-align:center;margin-top:22px;color:#634f42}
+#reset{margin-top:8px;background:transparent;border:0;text-decoration:underline;text-underline-offset:3px;padding:8px;color:#795145}#reset:disabled{opacity:.5;cursor:default}
 </style>
 </head>
 <body>
@@ -23,7 +24,7 @@
 <div class="chart" id="chart" aria-label="월별 사진 수"></div>
 <div class="gallery" id="gallery"></div>
 </section>
-<footer>선택한 사진과 기록은 이 기기의 브라우저에 저장돼요.</footer>
+<footer>선택한 사진과 기록은 이 기기의 브라우저에 저장돼요.<br><button type="button" id="reset" disabled>서랍 비우기</button><div id="reset-status" role="status"></div></footer>
 </main>
 <dialog id="editor">
 <form id="form">
@@ -66,6 +67,7 @@ let db, photos = [], active = 0, month = 0, queue = [], current, busy = false;
 let urls = [], previewUrl;
 let classifierPromise;
 let batch;
+let resetting = false;
 const labels = [
   'the sky with clouds or sunset',
   'an outdoor natural landscape',
@@ -117,6 +119,7 @@ function button(text, classes, action) {
   return element;
 }
 function render() {
+  $('reset').disabled = !db || !photos.length || Boolean(batch) || resetting;
   const end = endDate();
   $('range').textContent = end < first ? '2026.01.01부터 열리는 사진 서랍' : first.replaceAll('-','.')+' – '+end.replaceAll('-','.');
   $('date').max = end;
@@ -308,10 +311,11 @@ async function nextPhoto() {
     active = batch.lastTheme;
     month = 0;
   }
-  render();
-  status('가져오기 완료 · '+batch.saved+'장 저장'+(batch.skipped ? ' · '+batch.skipped+'장 건너뜀' : '')+
-    (batch.modelFailed ? ' · 일부 사진은 자동 분류를 사용할 수 없었어요.' : ''));
+  const result = batch;
   batch = undefined;
+  render();
+  status('가져오기 완료 · '+result.saved+'장 저장'+(result.skipped ? ' · '+result.skipped+'장 건너뜀' : '')+
+    (result.modelFailed ? ' · 일부 사진은 자동 분류를 사용할 수 없었어요.' : ''));
   $('add').disabled = !db || endDate() < first;
 }
 $('editor').addEventListener('cancel',event => { if (busy) event.preventDefault(); });
@@ -363,12 +367,37 @@ $('remove').onclick = async () => {
     $('form-error').textContent = '사진을 빼지 못했어요. 다시 시도해 주세요.';
   } finally { busy = false; }
 };
-$('add').onclick = () => $('files').click();
+$('reset').onclick = async () => {
+  if (!db || !photos.length || batch || busy || resetting || $('editor').open) return;
+  if (!confirm('서랍에 담은 사진 '+photos.length+'장과 분류 기록을 모두 지울까요? 갤러리 원본은 그대로예요.')) return;
+  resetting = true;
+  $('add').disabled = true;
+  $('reset').disabled = true;
+  try {
+    await access('readwrite', store => store.clear());
+    photos = [];
+    active = 0;
+    month = 0;
+    status('');
+    $('reset-status').textContent = '서랍을 비웠어요.';
+  } catch {
+    $('reset-status').textContent = '서랍을 비우지 못했어요. 다시 시도해 주세요.';
+  } finally {
+    resetting = false;
+    render();
+    $('add').disabled = endDate() < first;
+  }
+};
+$('add').onclick = () => {
+  $('reset-status').textContent = '';
+  $('files').click();
+};
 $('files').onchange = () => {
   queue = Array.from($('files').files);
   $('files').value = '';
   if (!queue.length) return;
   batch = {total:queue.length,saved:0,skipped:0,modelFailed:false};
+  $('reset').disabled = true;
   status('');
   void nextPhoto();
 };
