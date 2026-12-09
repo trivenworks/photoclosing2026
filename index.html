@@ -64,6 +64,35 @@ function inRange(date, end = endDate()) {
 const status = message => { $('status').textContent = message; };
 let db, photos = [], active = 0, month = 0, queue = [], current, busy = false;
 let urls = [], previewUrl;
+let classifierPromise;
+let batch;
+const labels = [
+  'the sky with clouds or sunset',
+  'an outdoor natural landscape',
+  'a potted plant, flowers or foliage close up',
+  'a tree or a group of trees',
+  'a decorated cake or slice of cake',
+  'a person, animal, building, document or everyday indoor scene'
+];
+function loadClassifier() {
+  classifierPromise ??= import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2/dist/transformers.min.js')
+    .then(({env, pipeline}) => {
+      env.allowLocalModels = false;
+      env.backends.onnx.wasm.numThreads = 1;
+      return pipeline('zero-shot-image-classification','Xenova/clip-vit-base-patch32',{dtype:'q8',device:'wasm'});
+    }).catch(error => {
+      classifierPromise = undefined;
+      throw error;
+    });
+  return classifierPromise;
+}
+function suggestedTags(results) {
+  const highest = results[0];
+  if (!highest || highest.label === labels.at(-1) || highest.score < 0.45) return [];
+  return results.filter(result => result.score >= Math.max(0.2, highest.score * 0.5))
+    .map(result => labels.indexOf(result.label))
+    .filter(index => index >= 0 && index < themes.length);
+}
 const openDB = () => new Promise((resolve,reject) => {
   const request = indexedDB.open('photo-drawer-2026',1);
   request.onupgradeneeded = () => request.result.createObjectStore('photos',{keyPath:'id',autoIncrement:true});
@@ -224,32 +253,65 @@ function showEditor(photo) {
   if (!$('editor').open) $('editor').showModal();
 }
 async function nextPhoto() {
+  if (!batch) return;
   $('add').disabled = true;
-  let skipped = 0;
   while (queue.length) {
     const blob = queue.shift();
     let date = '';
     try { date = await captureDate(blob); } catch {}
     if (date && !inRange(date)) {
-      skipped++;
+      batch.skipped++;
       continue;
     }
     const url = URL.createObjectURL(blob);
     const image = new Image();
     image.src = url;
+    let tags = [];
     try {
       await image.decode();
+      if (!batch.modelFailed) {
+        status('사진 분류 중 · '+(batch.total-queue.length)+'/'+batch.total+' (처음에는 분류 모델을 내려받아요.)');
+        try {
+          const classify = await loadClassifier();
+          tags = suggestedTags(await classify(url,labels));
+        } catch {
+          batch.modelFailed = true;
+        }
+      }
     } catch {
-      skipped++;
+      batch.skipped++;
       continue;
     } finally {
       URL.revokeObjectURL(url);
     }
-    if (skipped) status('기간 밖이거나 열 수 없는 사진 '+skipped+'장을 건너뛰었어요.');
-    showEditor({blob,date,tags:[active]});
+
+    if (date && tags.length) {
+      const photo = {blob,date,tags};
+      try {
+        photo.id = await access('readwrite',store => store.put(photo));
+        photos.push(photo);
+        batch.saved++;
+        batch.lastTheme = tags[0];
+        continue;
+      } catch {
+        status('자동 저장에 실패했어요. 이 사진을 확인해 주세요.');
+      }
+    } else {
+      status(batch.modelFailed
+        ? '자동 분류 모델을 실행하지 못했어요. 폴더를 직접 고를 수 있어요.'
+        : '촬영일이나 폴더를 확인해 주세요.');
+    }
+    showEditor({blob,date,tags});
     return;
   }
-  if (skipped) status('기간 밖이거나 열 수 없는 사진 '+skipped+'장을 건너뛰었어요.');
+  if (batch.lastTheme != null) {
+    active = batch.lastTheme;
+    month = 0;
+  }
+  render();
+  status('가져오기 완료 · '+batch.saved+'장 저장'+(batch.skipped ? ' · '+batch.skipped+'장 건너뜀' : '')+
+    (batch.modelFailed ? ' · 일부 사진은 자동 분류를 사용할 수 없었어요.' : ''));
+  batch = undefined;
   $('add').disabled = !db || endDate() < first;
 }
 $('editor').addEventListener('cancel',event => { if (busy) event.preventDefault(); });
@@ -257,6 +319,7 @@ $('editor').addEventListener('close',() => {
   URL.revokeObjectURL(previewUrl);
   previewUrl = undefined;
   $('preview').removeAttribute('src');
+  if (batch && current && !current.id) batch.skipped++;
   current = undefined;
   void nextPhoto();
 });
@@ -274,6 +337,8 @@ $('form').onsubmit = async event => {
   try {
     const photo = {...current,date,tags};
     photo.id = await access('readwrite',store => store.put(photo));
+    if (batch && !current.id) batch.saved++;
+    current = photo;
     photos = photos.filter(item => item.id !== photo.id).concat(photo);
     active = tags.includes(active) ? active : tags[0];
     month = 0;
@@ -302,6 +367,8 @@ $('add').onclick = () => $('files').click();
 $('files').onchange = () => {
   queue = Array.from($('files').files);
   $('files').value = '';
+  if (!queue.length) return;
+  batch = {total:queue.length,saved:0,skipped:0,modelFailed:false};
   status('');
   void nextPhoto();
 };

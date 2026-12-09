@@ -1,4 +1,4 @@
-const cacheName = 'photo-drawer-2026-v2';
+const cacheName = 'photo-drawer-2026-v3';
 const shell = ['./','./index.html','./sky.webp','./title.png','./paper.png','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',event => {
   event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(shell)));
